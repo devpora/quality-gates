@@ -1,0 +1,55 @@
+name: Laravel quality gate
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        type: string
+        required: false
+        default: '.'
+      php-version:
+        type: string
+        required: false
+        default: '8.4'
+    secrets:
+      composer-auth:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: ${{ inputs.php-version }}
+          extensions: mbstring, pdo_sqlite, intl, bcmath, zip
+          coverage: none
+          tools: composer:v2
+      - name: Validate manifest and lock
+        run: composer validate --strict --no-check-publish
+      - name: Install locked dependencies
+        env:
+          COMPOSER_AUTH: ${{ secrets.composer-auth }}
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Verify PHP platform
+        run: composer check-platform-reqs
+      - name: Format, analysis and tests
+        env:
+          APP_ENV: testing
+        run: |
+          composer run lint
+          composer run analyse
+          composer run test
+      - name: Audit dependencies
+        run: composer audit --locked

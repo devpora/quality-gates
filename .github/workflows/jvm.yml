@@ -1,0 +1,46 @@
+name: JVM quality gate
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        type: string
+        required: false
+        default: '.'
+      java-version:
+        type: string
+        required: false
+        default: '21'
+      build-tool:
+        type: string
+        required: false
+        default: 'gradle'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+      - name: Verify Gradle or Maven project
+        env:
+          BUILD_TOOL: ${{ inputs.build-tool }}
+        run: |
+          case "$BUILD_TOOL" in
+            gradle) ./gradlew --no-daemon check build ;;
+            maven) ./mvnw --batch-mode verify ;;
+            *) exit 1 ;;
+          esac

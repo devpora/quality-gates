@@ -1,0 +1,55 @@
+name: Flutter quality gate
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        type: string
+        required: false
+        default: '.'
+      flutter-version:
+        type: string
+        required: true
+      build-target:
+        type: string
+        required: false
+        default: 'android'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: ${{ inputs.flutter-version }}
+          channel: stable
+      - name: Install locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Formatting and analysis
+        run: |
+          dart format --output=none --set-exit-if-changed .
+          flutter analyze --fatal-infos --fatal-warnings
+      - name: Tests
+        run: flutter test
+      - name: Build Android
+        if: inputs.build-target == 'android'
+        run: flutter build apk --debug
+      - name: Build web
+        if: inputs.build-target == 'web'
+        run: flutter build web
+      - name: Validate target
+        env:
+          TARGET: ${{ inputs.build-target }}
+        run: |
+          case "$TARGET" in android|web) ;; *) exit 1 ;; esac

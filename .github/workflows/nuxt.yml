@@ -1,0 +1,35 @@
+name: Nuxt quality gate
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        type: string
+        required: false
+        default: '.'
+      node-version:
+        type: string
+        required: false
+        default: '22'
+      package-manager:
+        type: string
+        required: false
+        default: 'npm'
+      package-manager-version:
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/node.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: ${{ inputs.working-directory }}
+      node-version: ${{ inputs.node-version }}
+      package-manager: ${{ inputs.package-manager }}
+      package-manager-version: ${{ inputs.package-manager-version }}

@@ -1,0 +1,119 @@
+import json
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / '.github' / 'workflows'
+POLICY = json.loads((ROOT / 'policies' / 'baseline.json').read_text())
+
+
+def load(name):
+    return yaml.load((WORKFLOWS / name).read_text(), Loader=yaml.BaseLoader)
+
+
+def steps(workflow):
+    for job in workflow['jobs'].values():
+        yield from job.get('steps', [])
+
+
+class WorkflowContract(unittest.TestCase):
+    def test_external_actions_are_pinned_to_full_sha(self):
+        for path in WORKFLOWS.glob('*.yml'):
+            with self.subTest(path=path.name):
+                workflow = load(path.name)
+                for job in workflow['jobs'].values():
+                    for entry in [job, *job.get('steps', [])]:
+                        ref = entry.get('uses', '')
+                        if ref and not ref.startswith('./'):
+                            self.assertRegex(ref, r'^[^@]+@[0-9a-f]{40}$')
+
+    def test_reusable_workflows_are_read_only(self):
+        for path in WORKFLOWS.glob('*.yml'):
+            with self.subTest(path=path.name):
+                workflow = load(path.name)
+                self.assertEqual(workflow.get('permissions'), {'contents': 'read'})
+                for job in workflow['jobs'].values():
+                    self.assertNotEqual(job.get('continue-on-error'), 'true')
+                    for step in job.get('steps', []):
+                        self.assertNotEqual(step.get('continue-on-error'), 'true')
+                        if step.get('uses', '').startswith('actions/checkout@'):
+                            self.assertEqual(step['with']['persist-credentials'], 'false')
+
+    def test_node_profiles_delegate_to_one_workflow(self):
+        for name in ['next', 'react-vite', 'nuxt', 'node-library']:
+            workflow = load(name + '.yml')
+            job = workflow['jobs']['verify']
+            self.assertEqual(job['uses'], './.github/workflows/node.yml')
+            self.assertEqual(set(job['with']), set(workflow['on']['workflow_call']['inputs']))
+
+    def test_node_immutability_and_required_checks(self):
+        scripts = POLICY['node']['requiredScripts']
+        runs = [step['run'] for step in steps(load('node.yml')) if 'run' in step]
+        shell = '\n'.join(runs)
+        self.assertIn('npm ci', shell)
+        self.assertIn('pnpm install --frozen-lockfile', shell)
+        self.assertIn('bun install --frozen-lockfile', shell)
+        self.assertIn('for check in ' + ' '.join(scripts), shell)
+        self.assertNotIn('--if-present', shell)
+        self.assertIn('audit --audit-level', shell)
+
+    def test_laravel_required_scripts_and_audit(self):
+        shell = '\n'.join(entry.get('run', '') for entry in steps(load('laravel.yml')))
+        for script in POLICY['laravel']['requiredScripts']:
+            self.assertIn('composer run ' + script, shell)
+        self.assertIn('composer validate --strict', shell)
+        self.assertIn('composer audit --locked', shell)
+
+    def test_scanner_blocks_high_and_critical_findings(self):
+        for name in ['docker.yml', 'security.yml']:
+            scanner = next(s for s in steps(load(name)) if 'trivy-action' in s.get('uses', ''))
+            self.assertEqual(scanner['with']['exit-code'], '1')
+            self.assertEqual(scanner['with']['severity'], 'HIGH,CRITICAL')
+            self.assertEqual(scanner['with']['ignore-unfixed'], 'false')
+
+    def test_no_production_deployment_commands(self):
+        for path in WORKFLOWS.glob('*.yml'):
+            for step in steps(load(path.name)):
+                self.assertNotRegex(step.get('run', ''), re.compile(r'\b(?:wrangler deploy|kubectl apply|docker push|npm publish)\b'))
+
+    def test_templates_reference_existing_profiles(self):
+        for path in (ROOT / 'templates').glob('*.yml'):
+            content = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+            for job in content['jobs'].values():
+                ref = job['uses']
+                match = re.fullmatch(r'devpora/quality-gates/\.github/workflows/([^@]+)@REPLACE_WITH_REVIEWED_COMMIT_SHA', ref)
+                self.assertIsNotNone(match, path)
+                self.assertTrue((WORKFLOWS / match[1]).exists())
+
+
+class NodeRuntimeFixture(unittest.TestCase):
+    def run_checks(self, omit=None, fail=None):
+        workflow = load('node.yml')
+        script = next(s['run'] for s in steps(workflow) if s.get('name') == 'Lint, types, format, tests and build')
+        with tempfile.TemporaryDirectory() as directory:
+            cwd = Path(directory)
+            values = {name: 'node -e "process.exit(0)"' for name in POLICY['node']['requiredScripts'] if name != omit}
+            if fail:
+                values[fail] = 'node -e "process.exit(1)"'
+            (cwd / 'package.json').write_text(json.dumps({'name': 'quality-fixture', 'version': '1.0.0', 'scripts': values}))
+            import os
+            return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=cwd,
+                                  env={**os.environ, 'PACKAGE_MANAGER': 'npm'}, capture_output=True, text=True)
+
+    def test_passes_complete_fixture(self):
+        self.assertEqual(self.run_checks().returncode, 0)
+
+    def test_missing_required_script_fails(self):
+        self.assertNotEqual(self.run_checks(omit='test').returncode, 0)
+
+    def test_failed_required_script_fails(self):
+        self.assertNotEqual(self.run_checks(fail='lint').returncode, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

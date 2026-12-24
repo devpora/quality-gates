@@ -1,0 +1,19 @@
+name: Unity quality gates
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: devpora/quality-gates/.github/workflows/unity.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
+    with:
+      target-platform: StandaloneLinux64
+    secrets:
+      unity-license: ${{ secrets.UNITY_LICENSE }}
+  security:
+    uses: devpora/quality-gates/.github/workflows/security.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA

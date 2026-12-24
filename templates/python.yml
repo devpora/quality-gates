@@ -1,0 +1,19 @@
+name: Quality gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    uses: devpora/quality-gates/.github/workflows/python.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
+  security:
+    uses: devpora/quality-gates/.github/workflows/security.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
