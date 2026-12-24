@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -36,7 +37,9 @@ class WorkflowContract(unittest.TestCase):
         for path in WORKFLOWS.glob('*.yml'):
             with self.subTest(path=path.name):
                 workflow = load(path.name)
-                self.assertEqual(workflow.get('permissions'), {'contents': 'read'})
+                permissions = workflow.get('permissions')
+                self.assertEqual(permissions.get('contents'), 'read')
+                self.assertTrue(all(value == 'read' for value in permissions.values()))
                 for job in workflow['jobs'].values():
                     self.assertNotEqual(job.get('continue-on-error'), 'true')
                     for step in job.get('steps', []):
@@ -58,9 +61,20 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn('npm ci', shell)
         self.assertIn('pnpm install --frozen-lockfile', shell)
         self.assertIn('bun install --frozen-lockfile', shell)
-        self.assertIn('for check in ' + ' '.join(scripts), shell)
+        for script in scripts:
+            self.assertIn(f'"$PACKAGE_MANAGER" run {script}', shell)
         self.assertNotIn('--if-present', shell)
         self.assertIn('audit --audit-level', shell)
+
+    def test_registry_authentication_is_scoped(self):
+        workflow = load('node.yml')
+        self.assertEqual(workflow['permissions']['packages'], 'read')
+        self.assertEqual(workflow['on']['workflow_call']['inputs']['github-packages']['default'], 'false')
+        for step in steps(workflow):
+            env = step.get('env', {})
+            if 'NODE_AUTH_TOKEN' in env:
+                self.assertIn(step['name'], {'Install locked dependencies', 'Audit dependencies (high and critical)'})
+                self.assertIn('inputs.github-packages', env['NODE_AUTH_TOKEN'])
 
     def test_laravel_required_scripts_and_audit(self):
         shell = '\n'.join(entry.get('run', '') for entry in steps(load('laravel.yml')))
@@ -94,14 +108,15 @@ class WorkflowContract(unittest.TestCase):
 class NodeRuntimeFixture(unittest.TestCase):
     def run_checks(self, omit=None, fail=None):
         workflow = load('node.yml')
-        script = next(s['run'] for s in steps(workflow) if s.get('name') == 'Lint, types, format, tests and build')
+        commands = [s['run'] for s in steps(workflow)
+                    if s.get('name') in {'Lint', 'Type checking', 'Formatting', 'Unit tests', 'Build'}]
+        script = '\n'.join(commands)
         with tempfile.TemporaryDirectory() as directory:
             cwd = Path(directory)
             values = {name: 'node -e "process.exit(0)"' for name in POLICY['node']['requiredScripts'] if name != omit}
             if fail:
                 values[fail] = 'node -e "process.exit(1)"'
             (cwd / 'package.json').write_text(json.dumps({'name': 'quality-fixture', 'version': '1.0.0', 'scripts': values}))
-            import os
             return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', script], cwd=cwd,
                                   env={**os.environ, 'PACKAGE_MANAGER': 'npm'}, capture_output=True, text=True)
 

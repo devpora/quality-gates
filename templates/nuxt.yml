@@ -14,6 +14,9 @@ concurrency:
 
 jobs:
   verify:
+    permissions:
+      contents: read
+      packages: read
     uses: devpora/quality-gates/.github/workflows/nuxt.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
     with:
       node-version: '22'

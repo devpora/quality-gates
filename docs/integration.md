@@ -19,6 +19,8 @@ Expose these non-interactive scripts. Each exits nonzero on failure; formatting 
 
 Use `vue-tsc`/`nuxt typecheck` for Nuxt, `vite build` for Vite, and an appropriate compiler or bundler for libraries. Tests must discover meaningful tests; do not use `--passWithNoTests`. For a genuinely untyped JavaScript library, define an appropriate static check or obtain a documented exception before adoption. Commit exactly one supported lockfile for the selected package manager. npm, pnpm and Bun are supported by the initial workflow contract. Supply the package-manager version for pnpm/Bun and pin a supported Node version in the caller; ensure it also matches production. Yarn is not yet a supported manager.
 
+For dependencies hosted in GitHub Packages, grant the calling repository read access under the package's **Manage Actions access** settings. Set `github-packages: true` and give the calling verification job `contents: read` and `packages: read`. Commit a registry-specific `.npmrc` referencing `${NODE_AUTH_TOKEN}` rather than a literal token. The reusable workflow exposes its short-lived GitHub token only to installation and auditing, not lint, tests or build. No personal access token is required when the package grants access to the caller.
+
 ## Laravel
 
 Define the following scripts in `composer.json`, adapting the test bootstrap to isolated test services:

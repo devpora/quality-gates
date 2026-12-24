@@ -19,17 +19,24 @@ on:
         type: string
         required: false
         default: ''
+      github-packages:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   verify:
     uses: ./.github/workflows/node.yml
     permissions:
       contents: read
+      packages: read
     with:
       working-directory: ${{ inputs.working-directory }}
       node-version: ${{ inputs.node-version }}
       package-manager: ${{ inputs.package-manager }}
       package-manager-version: ${{ inputs.package-manager-version }}
+      github-packages: ${{ inputs.github-packages }}

@@ -19,9 +19,14 @@ on:
         type: string
         required: false
         default: ''
+      github-packages:
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   verify:
@@ -51,8 +56,10 @@ jobs:
         with:
           bun-version: ${{ inputs.package-manager-version }}
       - name: Install locked dependencies
+        id: install
         env:
           PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          NODE_AUTH_TOKEN: ${{ inputs.github-packages && github.token || '' }}
         run: |
           case "$PACKAGE_MANAGER" in
             npm) npm ci --no-audit --no-fund ;;
@@ -60,19 +67,46 @@ jobs:
             bun) bun install --frozen-lockfile ;;
             *) echo "Unsupported package manager" >&2; exit 1 ;;
           esac
-      - name: Lint, types, format, tests and build
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           PACKAGE_MANAGER: ${{ inputs.package-manager }}
           CI: 'true'
           NEXT_TELEMETRY_DISABLED: '1'
-        shell: bash
-        run: |
-          for check in lint typecheck format:check test build; do
-            "$PACKAGE_MANAGER" run "$check"
-          done
-      - name: Audit dependencies (high and critical)
+        run: '"$PACKAGE_MANAGER" run lint'
+      - name: Type checking
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          CI: 'true'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: '"$PACKAGE_MANAGER" run typecheck'
+      - name: Formatting
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          CI: 'true'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: '"$PACKAGE_MANAGER" run format:check'
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          CI: 'true'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: '"$PACKAGE_MANAGER" run test'
+      - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          CI: 'true'
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: '"$PACKAGE_MANAGER" run build'
+      - name: Audit dependencies (high and critical)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          NODE_AUTH_TOKEN: ${{ inputs.github-packages && github.token || '' }}
         run: |
           case "$PACKAGE_MANAGER" in
             npm) npm audit --audit-level=high ;;
