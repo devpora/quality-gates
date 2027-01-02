@@ -76,6 +76,17 @@ class WorkflowContract(unittest.TestCase):
                 self.assertIn(step['name'], {'Install locked dependencies', 'Audit dependencies (high and critical)'})
                 self.assertIn('inputs.github-packages', env['NODE_AUTH_TOKEN'])
 
+    def test_github_packages_auth_uses_user_npmrc(self):
+        workflow = load('node.yml')
+        auth = next(s for s in steps(workflow) if s.get('name') == 'Authenticate GitHub Packages')
+        self.assertEqual(auth.get('if'), 'inputs.github-packages')
+        run = auth.get('run', '')
+        self.assertIn('$HOME/.npmrc', run)
+        self.assertIn('https://npm.pkg.github.com', run)
+        self.assertIn('${NODE_AUTH_TOKEN}', run)
+        for scope in ('@telepora', '@devpora', '@playpora'):
+            self.assertIn(scope + ':registry=https://npm.pkg.github.com', run)
+
     def test_laravel_required_scripts_and_audit(self):
         shell = '\n'.join(entry.get('run', '') for entry in steps(load('laravel.yml')))
         for script in POLICY['laravel']['requiredScripts']:
