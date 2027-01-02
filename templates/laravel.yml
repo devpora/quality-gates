@@ -16,6 +16,6 @@ jobs:
   verify:
     uses: devpora/quality-gates/.github/workflows/laravel.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
     with:
-      php-version: '8.4'
+      php-version: '8.5'
   security:
     uses: devpora/quality-gates/.github/workflows/security.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
