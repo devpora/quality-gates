@@ -80,7 +80,7 @@ jobs:
             echo '@telepora:registry=https://npm.pkg.github.com'
             echo '@devpora:registry=https://npm.pkg.github.com'
             echo '@playpora:registry=https://npm.pkg.github.com'
-            echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}'
+            printf "%s\n" "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}"
           } >> "$HOME/.npmrc"
       - name: Install locked dependencies
         id: install
