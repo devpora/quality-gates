@@ -56,7 +56,7 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
-      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
+      - uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
         env:
           UNITY_LICENSE: ${{ secrets.unity-license }}
           UNITY_EMAIL: ${{ secrets.unity-email }}
@@ -65,3 +65,4 @@ jobs:
           projectPath: ${{ inputs.project-path }}
           unityVersion: auto
           targetPlatform: ${{ inputs.target-platform }}
+          cliVersion: v0.1.86 # pin the game-ci CLI; the action default 'latest' is mutable
