@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "status": ["PASS", "FAIL", "MISSING", "NOT_APPLICABLE", "UNVERIFIED"],
-  "node": {"requiredScripts": ["lint", "typecheck", "format:check", "test", "build"], "packageManagers": ["npm", "pnpm", "bun"]},
+  "node": {"requiredScripts": ["lint", "typecheck", "format:check", "test", "build"], "packageManagers": ["npm", "pnpm", "yarn", "bun"]},
   "laravel": {"requiredScripts": ["lint", "analyse", "test"]},
   "security": {"minimumBlockingSeverity": "high", "requireImmutableActionReferences": true, "requireLeastPrivilege": true},
   "exceptions": {"requiredFields": ["checkId", "scope", "justification", "owner", "compensatingControl", "expiresAt"]}

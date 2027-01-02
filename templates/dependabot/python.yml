@@ -1,0 +1,22 @@
+# Copy to .github/dependabot.yml in the application repository.
+# Dependabot opens weekly update pull requests; let the quality gates run on them before merging.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      pip:
+        patterns:
+          - "*"

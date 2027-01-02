@@ -130,5 +130,36 @@ class NodeRuntimeFixture(unittest.TestCase):
         self.assertNotEqual(self.run_checks(fail='lint').returncode, 0)
 
 
+class RolloutContract(unittest.TestCase):
+    def test_runtime_defaults_are_current(self):
+        for name in ['node', 'next', 'react-vite', 'nuxt', 'node-library']:
+            inputs = load(name + '.yml')['on']['workflow_call']['inputs']
+            self.assertEqual(inputs['node-version']['default'], '26', name)
+        self.assertEqual(load('laravel.yml')['on']['workflow_call']['inputs']['php-version']['default'], '8.5')
+        self.assertEqual(load('python.yml')['on']['workflow_call']['inputs']['python-version']['default'], '3.14')
+
+    def test_yarn_is_locked_and_audited(self):
+        self.assertIn('yarn', POLICY['node']['packageManagers'])
+        shell = '\n'.join(step['run'] for step in steps(load('node.yml')) if 'run' in step)
+        self.assertIn('yarn.lock is required', shell)
+        self.assertIn('yarn install --frozen-lockfile', shell)
+        self.assertIn('yarn install --immutable', shell)
+        self.assertIn('yarn audit --level high', shell)
+        self.assertIn('yarn npm audit --severity high', shell)
+
+    def test_dependabot_templates_are_weekly_and_grouped(self):
+        templates = sorted((ROOT / 'templates' / 'dependabot').glob('*.yml'))
+        self.assertTrue(templates)
+        for path in templates:
+            with self.subTest(path=path.name):
+                config = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+                self.assertEqual(config['version'], '2')
+                ecosystems = [entry['package-ecosystem'] for entry in config['updates']]
+                self.assertIn('github-actions', ecosystems)
+                for entry in config['updates']:
+                    self.assertEqual(entry['schedule']['interval'], 'weekly')
+                    self.assertTrue(entry.get('groups'), path.name)
+
+
 if __name__ == '__main__':
     unittest.main()

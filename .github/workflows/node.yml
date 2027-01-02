@@ -10,7 +10,7 @@ on:
       node-version:
         type: string
         required: false
-        default: '22'
+        default: '26'
       package-manager:
         type: string
         required: false
@@ -37,7 +37,7 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -55,6 +55,18 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: ${{ inputs.package-manager-version }}
+      - name: Set up Yarn
+        if: inputs.package-manager == 'yarn'
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+          PACKAGE_MANAGER_VERSION: ${{ inputs.package-manager-version }}
+        run: |
+          # Corepack ships with Node and selects Yarn from "packageManager" in package.json.
+          corepack enable
+          if [ -n "$PACKAGE_MANAGER_VERSION" ]; then
+            corepack prepare "yarn@$PACKAGE_MANAGER_VERSION" --activate
+          fi
+          yarn --version
       - name: Install locked dependencies
         id: install
         env:
@@ -65,6 +77,13 @@ jobs:
             npm) npm ci --no-audit --no-fund ;;
             pnpm) pnpm install --frozen-lockfile ;;
             bun) bun install --frozen-lockfile ;;
+            yarn)
+              if [ ! -f yarn.lock ]; then echo "yarn.lock is required" >&2; exit 1; fi
+              case "$(yarn --version)" in
+                1.*) yarn install --frozen-lockfile ;;
+                *) yarn install --immutable ;;
+              esac
+              ;;
             *) echo "Unsupported package manager" >&2; exit 1 ;;
           esac
       - name: Lint
@@ -112,5 +131,11 @@ jobs:
             npm) npm audit --audit-level=high ;;
             pnpm) pnpm audit --audit-level high ;;
             bun) bun audit --audit-level=high ;;
+            yarn)
+              case "$(yarn --version)" in
+                1.*) yarn audit --level high ;;
+                *) yarn npm audit --severity high ;;
+              esac
+              ;;
             *) exit 1 ;;
           esac

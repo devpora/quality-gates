@@ -8,7 +8,7 @@
 
 ## Ongoing dependency management
 
-Enable Dependabot security alerts and updates where available. Application repositories should configure updates for their package ecosystems and GitHub Actions. Run package-manager outdated checks in a scheduled *reporting* job (outdated does not automatically mean vulnerable). Confirm that lockfiles are updated when manifests change. Avoid automatically accepting breaking upgrades or suppressing audit results.
+Enable Dependabot security alerts and updates where available. Application repositories should configure updates for their package ecosystems and GitHub Actions; `templates/dependabot/` contains ready-made weekly, grouped configurations. Run package-manager outdated checks in a scheduled *reporting* job (outdated does not automatically mean vulnerable). Confirm that lockfiles are updated when manifests change. Avoid automatically accepting breaking upgrades or suppressing audit results.
 
 ## Reporting
 
