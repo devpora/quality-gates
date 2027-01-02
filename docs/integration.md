@@ -38,7 +38,42 @@ Define the following scripts in `composer.json`, adapting the test bootstrap to 
 }
 ```
 
-Commit `composer.lock`, PHPStan configuration and meaningful tests. Use test-only environment configuration and SQLite when compatible. Projects requiring MySQL, Redis, extra extensions, package registries or bespoke setup need an adapted, reviewed workflow before enforcing the gate. Do not copy production `.env` into CI. The optional `composer-auth` secret is for trusted CI and read-only package credentials; use no credentials for untrusted pull requests.
+Commit `composer.lock`, PHPStan configuration and meaningful tests. Set `working-directory` when the Laravel application is in a subdirectory. Do not copy production `.env` into CI. Projects requiring extra extensions beyond those enabled below or bespoke setup need an adapted, reviewed workflow before enforcing the gate.
+
+#### Laravel test services
+
+All service inputs are optional. With `database: none` and `redis: false`, the workflow starts no services and preserves the previous test environment behaviour.
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `database` | `none` | `none`, `mysql`, `mariadb`, `postgres` or `sqlite` |
+| `database-version` | empty | MySQL `8.4` (default), `8.0`, `9.7`; MariaDB `11.8` (default), `11.4`, `12.3`; PostgreSQL `18` (default), `17`. Leave empty for SQLite. |
+| `database-name` | `laravel_test` | Name of the primary database for MySQL, MariaDB or PostgreSQL. Starts with a letter and contains only letters, digits and underscores (maximum 63 characters). |
+| `additional-databases` | empty | JSON object mapping prefixes beginning with `DB_` to additional database names, for example `{"DB_AUDIT":"audit_test"}`. Exports `DB_AUDIT_HOST`, `DB_AUDIT_PORT`, `DB_AUDIT_DATABASE`, `DB_AUDIT_USERNAME` and `DB_AUDIT_PASSWORD`. |
+| `redis` | `false` | Starts Redis 8.2 and exports `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` and `REDIS_URL`. Does not change cache, session or queue drivers. |
+| `run-migrations` | `false` | Runs `php artisan migrate --env=testing --force --no-interaction` on the default connection before the tests. Requires a selected database. |
+
+```yaml
+jobs:
+  verify:
+    uses: devpora/quality-gates/.github/workflows/laravel.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
+    with:
+      php-version: '8.5'
+      database: mysql
+      database-version: '8.4'
+      redis: true
+      run-migrations: true
+```
+
+The workflow starts only the selected services, using digest-pinned images and health checks, and installs the corresponding PHP extensions. All container credentials are disposable CI-only values; no repository secrets are needed. Do not reuse these credentials outside these disposable jobs.
+
+When a database or Redis is enabled, the workflow prepares `.env.testing` after installing dependencies. It preserves an existing `.env.testing`; otherwise it copies `.env.ci` if present, or else `.env.example`. If none exists, the job fails. It then runs `php artisan key:generate --env=testing` only when `APP_KEY` is missing or empty. A selected database exports `DB_CONNECTION`, `DB_HOST=127.0.0.1`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. PostgreSQL uses Laravel's `pgsql` driver. SQLite uses `database/database.sqlite`. `DB_URL` and `DB_SOCKET` are cleared so that values from an example file cannot redirect the selected connection.
+
+These exported variables take precedence over `.env.testing`. Check `phpunit.xml` for hardcoded database settings, and use `force="true"` only when the tests should override the workflow. With `RefreshDatabase` or equivalent test setup, leave `run-migrations` disabled. Migrations on additional connections must be run by the application tests.
+
+#### Composer authentication
+
+The optional `composer-auth` secret is for trusted CI and read-only package credentials; use no credentials for untrusted pull requests. If it is empty, the workflow leaves `COMPOSER_AUTH` unset. If it is set, it must be a JSON object such as `{"github-oauth":{"github.com":"<read-only-token>"}}`; invalid values fail the installation step without printing the secret. The credential is available only during dependency installation.
 
 ## Python
 

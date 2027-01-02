@@ -1,6 +1,7 @@
 # Maintenance and release procedure
 
 1. Review dependency and Action updates, including upstream advisories and the resolved commit.
+   Review and update the digest-pinned Laravel service images manually; Dependabot does not update these Docker images.
 2. Run the contract suite and `actionlint`; ensure positive and negative fixtures behave as expected.
 3. Run real pilot workflows for each supported profile; record the runner, runtime versions and commit tested. Verify missing tests and failed checks block the gate.
 4. Review the release diff for unintended privileges, external data transfer and deployment behavior. Publish a release only after the pilot succeeds.
