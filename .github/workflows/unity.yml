@@ -65,3 +65,4 @@ jobs:
           projectPath: ${{ inputs.project-path }}
           unityVersion: auto
           targetPlatform: ${{ inputs.target-platform }}
+          cliVersion: v0.1.86 # pin the game-ci CLI; the action default 'latest' is mutable
