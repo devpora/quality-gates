@@ -1,0 +1,11 @@
+{
+    "name": "quality-gates/laravel-fixture",
+    "description": "Runtime smoke test fixture for the Laravel quality gate",
+    "type": "project",
+    "license": "MIT",
+    "scripts": {
+        "lint": "@php -l artisan",
+        "analyse": "@php artisan analyse",
+        "test": "@php artisan test"
+    }
+}

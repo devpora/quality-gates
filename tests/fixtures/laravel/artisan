@@ -1,0 +1,71 @@
+<?php
+
+function check(bool $condition, string $message): void
+{
+    if (!$condition) {
+        fwrite(STDERR, $message . PHP_EOL);
+        exit(1);
+    }
+}
+
+function connect(string $prefix = 'DB'): ?PDO
+{
+    $driver = getenv('DB_CONNECTION');
+    if ($driver === 'sqlite') {
+        return new PDO('sqlite:' . getenv('DB_DATABASE'));
+    }
+    $pdoDriver = $driver === 'pgsql' ? 'pgsql' : 'mysql';
+    $dsn = $pdoDriver . ':host=' . getenv($prefix . '_HOST') . ';port=' . getenv($prefix . '_PORT')
+        . ';dbname=' . getenv($prefix . '_DATABASE');
+    return new PDO($dsn, getenv($prefix . '_USERNAME'), getenv($prefix . '_PASSWORD'), [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    ]);
+}
+
+$command = $argv[1] ?? '';
+if ($command === 'analyse') {
+    exit(0);
+}
+
+$driver = getenv('DB_CONNECTION');
+if ($command === 'key:generate') {
+    check(in_array('--env=testing', $argv, true), 'Key generation must use the testing environment.');
+    $key = 'base64:' . base64_encode(random_bytes(32));
+    file_put_contents('.env.testing', preg_replace('/^APP_KEY=$/m', 'APP_KEY=' . $key, file_get_contents('.env.testing')));
+    exit(0);
+}
+if ($command === 'migrate') {
+    check(in_array('--env=testing', $argv, true), 'Migrations must use the testing environment.');
+    connect()->exec('CREATE TABLE quality_migrations (id INTEGER PRIMARY KEY)');
+    exit(0);
+}
+if ($command === 'test') {
+    check(getenv('APP_ENV') === 'testing', 'APP_ENV must be testing.');
+    check(getenv('COMPOSER_AUTH') === false && getenv('COMPOSER_AUTH_INPUT') === false, 'Composer credentials leaked into tests.');
+    if ($driver === false) {
+        check(!file_exists('.env.testing'), 'Default workflow changed the test environment.');
+        check(getenv('REDIS_HOST') === false, 'Default workflow enabled Redis.');
+        echo "Default behaviour verified.\n";
+        exit(0);
+    }
+    check(preg_match('/^APP_KEY=base64:.+$/m', file_get_contents('.env.testing')) === 1, 'Application key missing.');
+    connect()->query('SELECT id FROM quality_migrations');
+    if ($driver !== 'sqlite') {
+        check(getenv('DB_DATABASE') === 'app_test', 'Custom database name was not applied.');
+        check(getenv('DB_AUDIT_DATABASE') === 'audit_test', 'Additional database was not created.');
+        connect('DB_AUDIT')->exec('CREATE TABLE quality_audit (id INTEGER PRIMARY KEY)');
+    }
+    $socket = @fsockopen('127.0.0.1', 6379, $errno, $error, 1);
+    if (getenv('REDIS_HOST') !== false) {
+        check($socket !== false, 'Redis is unavailable.');
+        fwrite($socket, "PING\r\n");
+        check(trim((string) fgets($socket)) === '+PONG', 'Unexpected Redis response.');
+        fclose($socket);
+    } else {
+        check($socket === false, 'Redis started without being requested.');
+    }
+    echo "Laravel service fixture verified for {$driver}.\n";
+    exit(0);
+}
+fwrite(STDERR, "Unknown command: {$command}\n");
+exit(1);

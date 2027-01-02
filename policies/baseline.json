@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": ["PASS", "FAIL", "MISSING", "NOT_APPLICABLE", "UNVERIFIED"],
   "node": {"requiredScripts": ["lint", "typecheck", "format:check", "test", "build"], "packageManagers": ["npm", "pnpm", "yarn", "bun"]},
-  "laravel": {"requiredScripts": ["lint", "analyse", "test"]},
-  "security": {"minimumBlockingSeverity": "high", "requireImmutableActionReferences": true, "requireLeastPrivilege": true},
+  "laravel": {"requiredScripts": ["lint", "analyse", "test"], "databases": {"mysql": ["8.4", "8.0", "9.7"], "mariadb": ["11.8", "11.4", "12.3"], "postgres": ["18", "17"], "sqlite": []}},
+  "security": {"minimumBlockingSeverity": "high", "requireImmutableActionReferences": true, "requireLeastPrivilege": true, "requireServiceImageDigests": true},
   "exceptions": {"requiredFields": ["checkId", "scope", "justification", "owner", "compensatingControl", "expiresAt"]}
 }

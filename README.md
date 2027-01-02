@@ -26,10 +26,10 @@ Combine the relevant language profile with `security.yml`. The generic check nam
 Copy the appropriate caller from `templates/` into `.github/workflows/quality.yml` in the application. Replace the illustrative reference with the full commit SHA of a reviewed release of Quality Gates, for example:
 
 ```yaml
-uses: devpora/quality-gates/.github/workflows/next.yml@<full commit SHA of the release> # v1.0.0
+uses: devpora/quality-gates/.github/workflows/next.yml@<full commit SHA of the release> # v1.1.0
 ```
 
-Releases are tagged (`v1.0.0`, with a moving `v1` tag). Pin the full commit SHA rather than a tag, because a tag can be moved; the trailing comment records which release the SHA belongs to. The caller runs in the application's repository; its code, logs, configuration and build output are not published to this repository.
+Releases are tagged (`v1.1.0`, with a moving `v1` tag). Pin the full commit SHA rather than a tag, because a tag can be moved; the trailing comment records which release the SHA belongs to. The caller runs in the application's repository; its code, logs, configuration and build output are not published to this repository.
 
 This repository is public, so repositories in any account can call its workflows. Calling a workflow does not disclose the caller's source code.
 

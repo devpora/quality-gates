@@ -11,6 +11,36 @@ on:
         type: string
         required: false
         default: '8.5'
+      database:
+        description: 'Test database: none, mysql, mariadb, postgres or sqlite. none keeps the existing behaviour.'
+        type: string
+        required: false
+        default: 'none'
+      database-version:
+        description: 'Supported database version; empty selects the default pinned version.'
+        type: string
+        required: false
+        default: ''
+      database-name:
+        description: 'Name of the disposable test database for MySQL, MariaDB or PostgreSQL.'
+        type: string
+        required: false
+        default: 'laravel_test'
+      additional-databases:
+        description: 'JSON object mapping additional environment prefixes to test database names, for example {"DB_AUDIT":"audit_test"}.'
+        type: string
+        required: false
+        default: ''
+      redis:
+        description: 'Start a disposable Redis service.'
+        type: boolean
+        required: false
+        default: false
+      run-migrations:
+        description: 'Run php artisan migrate against the selected test database.'
+        type: boolean
+        required: false
+        default: false
     secrets:
       composer-auth:
         required: false
@@ -26,24 +56,306 @@ jobs:
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
+    services:
+      mysql:
+        image: "${{ inputs.database == 'mysql' && (((inputs['database-version'] == '' || inputs['database-version'] == '8.4') && 'mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea') || ((inputs['database-version'] == '8.0') && 'mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b') || ((inputs['database-version'] == '9.7') && 'mysql:9.7.4@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96') || '') || '' }}"
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root-password
+          MYSQL_DATABASE: ${{ inputs['database-name'] }}
+          MYSQL_USER: laravel
+          MYSQL_PASSWORD: ci-only-laravel-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="MYSQL_PWD=ci-only-laravel-password mysqladmin -h 127.0.0.1 -u laravel ping"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+      mariadb:
+        image: "${{ inputs.database == 'mariadb' && (((inputs['database-version'] == '' || inputs['database-version'] == '11.8') && 'mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8') || ((inputs['database-version'] == '11.4') && 'mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0') || ((inputs['database-version'] == '12.3') && 'mariadb:12.3.4@sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021') || '') || '' }}"
+        env:
+          MARIADB_ROOT_PASSWORD: ci-only-root-password
+          MARIADB_DATABASE: ${{ inputs['database-name'] }}
+          MARIADB_USER: laravel
+          MARIADB_PASSWORD: ci-only-laravel-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="MYSQL_PWD=ci-only-laravel-password mariadb-admin -h 127.0.0.1 -u laravel ping"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+      postgres:
+        image: "${{ inputs.database == 'postgres' && (((inputs['database-version'] == '17') && 'postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57') || ((inputs['database-version'] == '' || inputs['database-version'] == '18') && 'postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc') || '') || '' }}"
+        env:
+          POSTGRES_DB: ${{ inputs['database-name'] }}
+          POSTGRES_USER: laravel
+          POSTGRES_PASSWORD: ci-only-laravel-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U laravel -d template1"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+      redis:
+        image: "${{ inputs.redis && 'redis:8.2@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8' || '' }}"
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping | grep -q PONG"
+          --health-interval=5s --health-timeout=5s --health-retries=30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Validate test service inputs
+        if: inputs.database != 'none' || inputs.redis || inputs.run-migrations || inputs['database-version'] != '' || inputs['database-name'] != 'laravel_test' || inputs['additional-databases'] != ''
+        shell: bash
+        env:
+          QG_DATABASE: ${{ inputs.database }}
+          QG_DATABASE_VERSION: ${{ inputs['database-version'] }}
+          QG_DATABASE_NAME: ${{ inputs['database-name'] }}
+          QG_ADDITIONAL_DATABASES: ${{ inputs['additional-databases'] }}
+          QG_RUN_MIGRATIONS: ${{ inputs['run-migrations'] }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+          database = os.environ["QG_DATABASE"]
+          version = os.environ["QG_DATABASE_VERSION"]
+          name = os.environ["QG_DATABASE_NAME"]
+          supported = {
+              "mysql": ["8.4", "8.0", "9.7"],
+              "mariadb": ["11.8", "11.4", "12.3"],
+              "postgres": ["18", "17"],
+              "none": [],
+              "sqlite": [],
+          }
+          if database not in supported:
+              fail("Unsupported database. Use none, mysql, mariadb, postgres or sqlite.")
+          if version and version not in supported[database]:
+              fail(f"Unsupported database-version for {database}. Supported versions: {', '.join(supported[database]) or 'none'}.")
+          if os.environ["QG_RUN_MIGRATIONS"] == "true" and database == "none":
+              fail("run-migrations requires a database input other than none.")
+
+          def check_name(value):
+              if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,62}", value):
+                  fail("Database names must start with a letter and contain at most 63 letters, digits or underscores.")
+              if value.lower() in {"mysql", "sys", "information_schema", "performance_schema", "postgres", "template0", "template1"}:
+                  fail("Database names must not use a reserved system database name.")
+
+          check_name(name)
+          if database in {"none", "sqlite"} and name != "laravel_test":
+              fail("database-name is supported only for mysql, mariadb and postgres.")
+
+          additional = os.environ["QG_ADDITIONAL_DATABASES"]
+          if additional:
+              if database not in {"mysql", "mariadb", "postgres"}:
+                  fail("additional-databases requires mysql, mariadb or postgres.")
+              try:
+                  parsed = json.loads(additional)
+              except ValueError:
+                  fail('additional-databases must be a JSON object, for example {"DB_AUDIT":"audit_test"}.')
+              if not isinstance(parsed, dict):
+                  fail("additional-databases must be a JSON object.")
+              names = {name.lower()}
+              for prefix, value in parsed.items():
+                  if not re.fullmatch(r"DB_[A-Z][A-Z0-9_]{0,46}", prefix) or prefix in {"DB_CONNECTION", "DB_HOST", "DB_PORT", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD", "DB_URL", "DB_SOCKET"}:
+                      fail("additional-databases prefixes must start with DB_, for example DB_AUDIT.")
+                  check_name(value)
+                  if value.lower() in names:
+                      fail("additional-databases must contain distinct database names.")
+                  names.add(value.lower())
+          PY
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ inputs.php-version }}
-          extensions: mbstring, pdo_sqlite, intl, bcmath, zip
+          extensions: "mbstring, pdo_sqlite, intl, bcmath, zip${{ (inputs.database == 'mysql' || inputs.database == 'mariadb') && ', pdo_mysql' || '' }}${{ inputs.database == 'postgres' && ', pdo_pgsql' || '' }}${{ inputs.redis && ', redis' || '' }}"
           coverage: none
           tools: composer:v2
       - name: Validate manifest and lock
         run: composer validate --strict --no-check-publish
       - name: Install locked dependencies
         env:
-          COMPOSER_AUTH: ${{ secrets.composer-auth }}
-        run: composer install --no-interaction --no-progress --prefer-dist
+          COMPOSER_AUTH_INPUT: ${{ secrets.composer-auth }}
+        run: |
+          set -euo pipefail
+          unset COMPOSER_AUTH
+          if [ -n "${COMPOSER_AUTH_INPUT:-}" ]; then
+            # shellcheck disable=SC2016 # The PHP code is intentionally single-quoted.
+            if ! php -r '
+              try {
+                  $value = json_decode((string) getenv("COMPOSER_AUTH_INPUT"), false, 512, JSON_THROW_ON_ERROR);
+              } catch (JsonException $e) {
+                  exit(1);
+              }
+              exit($value instanceof stdClass ? 0 : 1);
+            '; then
+              echo '::error::The composer-auth secret is invalid. Provide a JSON object, for example {"github-oauth":{"github.com":"<read-only-token>"}}, or leave the secret unset.'
+              exit 1
+            fi
+            export COMPOSER_AUTH="$COMPOSER_AUTH_INPUT"
+          fi
+          unset COMPOSER_AUTH_INPUT
+          composer install --no-interaction --no-progress --prefer-dist
       - name: Verify PHP platform
         run: composer check-platform-reqs
+      - name: Prepare test environment
+        if: inputs.database != 'none' || inputs.redis
+        shell: bash
+        env:
+          APP_ENV: testing
+          QG_DATABASE: ${{ inputs.database }}
+          QG_DATABASE_NAME: ${{ inputs['database-name'] }}
+          QG_ADDITIONAL_DATABASES: ${{ inputs['additional-databases'] }}
+          QG_REDIS: ${{ inputs.redis }}
+          QG_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          QG_MARIADB_CONTAINER: ${{ job.services.mariadb.id }}
+          QG_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import shutil
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+
+          target = Path(".env.testing")
+          if target.is_symlink():
+              fail(".env.testing must not be a symbolic link.")
+          if not target.exists():
+              for source in (Path(".env.ci"), Path(".env.example")):
+                  if source.is_file():
+                      shutil.copyfile(source, target)
+                      print(f"Created .env.testing from {source}.")
+                      break
+              else:
+                  fail("No test environment found. Commit .env.testing, .env.ci or .env.example containing test-safe configuration.")
+
+          database = os.environ["QG_DATABASE"]
+          name = os.environ["QG_DATABASE_NAME"]
+          values = {"APP_ENV": "testing"}
+          port = ""
+          if database in {"mysql", "mariadb", "postgres"}:
+              port = "5432" if database == "postgres" else "3306"
+              values.update({
+                  "DB_CONNECTION": "pgsql" if database == "postgres" else database,
+                  "DB_HOST": "127.0.0.1",
+                  "DB_PORT": port,
+                  "DB_DATABASE": name,
+                  "DB_USERNAME": "laravel",
+                  "DB_PASSWORD": "ci-only-laravel-password",
+                  "DB_URL": "(null)",
+                  "DB_SOCKET": "(null)",
+              })
+          elif database == "sqlite":
+              sqlite = Path("database/database.sqlite").resolve()
+              sqlite.parent.mkdir(parents=True, exist_ok=True)
+              sqlite.touch(exist_ok=True)
+              values.update({
+                  "DB_CONNECTION": "sqlite",
+                  "DB_HOST": "127.0.0.1",
+                  "DB_PORT": "",
+                  "DB_DATABASE": str(sqlite),
+                  "DB_USERNAME": "",
+                  "DB_PASSWORD": "",
+                  "DB_URL": "(null)",
+                  "DB_SOCKET": "(null)",
+              })
+
+          additional = json.loads(os.environ["QG_ADDITIONAL_DATABASES"] or "{}")
+          for prefix, extra in additional.items():
+              if database == "mysql":
+                  command = ["docker", "exec", "-i", os.environ["QG_MYSQL_CONTAINER"], "sh", "-c",
+                             'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -h 127.0.0.1 -u root']
+              elif database == "mariadb":
+                  command = ["docker", "exec", "-i", os.environ["QG_MARIADB_CONTAINER"], "sh", "-c",
+                             'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb -h 127.0.0.1 -u root']
+              else:
+                  command = ["docker", "exec", "-i", os.environ["QG_POSTGRES_CONTAINER"],
+                             "psql", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-U", "laravel", "-d", "template1"]
+              if database == "postgres":
+                  sql = 'CREATE DATABASE "' + extra + '" OWNER laravel;\n'
+              else:
+                  quoted = chr(96) + extra + chr(96)
+                  sql = (
+                      "CREATE DATABASE " + quoted + " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
+                      "GRANT ALL PRIVILEGES ON " + quoted + ".* TO 'laravel'@'%';\n"
+                  )
+              subprocess.run(command, input=sql, text=True, check=True)
+              values.update({
+                  prefix + "_HOST": "127.0.0.1",
+                  prefix + "_PORT": port,
+                  prefix + "_DATABASE": extra,
+                  prefix + "_USERNAME": "laravel",
+                  prefix + "_PASSWORD": "ci-only-laravel-password",
+              })
+
+          if os.environ["QG_REDIS"] == "true":
+              values.update({
+                  "REDIS_HOST": "127.0.0.1",
+                  "REDIS_PORT": "6379",
+                  "REDIS_PASSWORD": "null",
+                  "REDIS_URL": "(null)",
+              })
+
+          environment = {**os.environ, **values}
+          if Path("bootstrap/cache/config.php").exists():
+              subprocess.run(["php", "artisan", "config:clear", "--env=testing", "--no-interaction"],
+                             env=environment, check=True)
+
+          pattern = re.compile(r"^[ \t]*(?:export[ \t]+)?APP_KEY[ \t]*=[ \t]*(.*?)[ \t]*\r?$", re.MULTILINE)
+
+          def key_is_empty():
+              matches = list(pattern.finditer(target.read_text(encoding="utf-8")))
+              if not matches:
+                  return True
+              value = matches[0].group(1).strip()
+              if value.startswith("#"):
+                  return True
+              value = re.sub(r"[ \t]+#.*$", "", value).strip()
+              if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+                  value = value[1:-1]
+              return value.lower() in {"", "null", "(null)"}
+
+          if key_is_empty():
+              content = target.read_text(encoding="utf-8")
+              match = pattern.search(content)
+              if match:
+                  suffix = "\r" if content[match.start():match.end()].endswith("\r") else ""
+                  content = content[:match.start()] + "APP_KEY=" + suffix + content[match.end():]
+              else:
+                  if content and not content.endswith("\n"):
+                      content += "\n"
+                  content += "APP_KEY=\n"
+              target.write_text(content, encoding="utf-8")
+              environment.pop("APP_KEY", None)
+              subprocess.run(["php", "artisan", "key:generate", "--env=testing", "--force", "--no-interaction"],
+                             env=environment, check=True)
+              if key_is_empty():
+                  fail("php artisan key:generate did not set APP_KEY in .env.testing.")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              for key, value in values.items():
+                  if "\n" in value or "\r" in value:
+                      fail(f"Unexpected newline in {key}.")
+                  output.write(f"{key}={value}\n")
+          PY
+      - name: Run test migrations
+        if: inputs.run-migrations
+        shell: bash
+        env:
+          APP_ENV: testing
+        run: php artisan migrate --env=testing --force --no-interaction
       - name: Format, analysis and tests
         env:
           APP_ENV: testing

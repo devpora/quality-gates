@@ -4,6 +4,12 @@
 
 - Nothing yet.
 
+## 1.1.0
+
+- Add optional Laravel test services for MySQL, MariaDB, PostgreSQL, SQLite and Redis, with digest-pinned service images, custom and additional databases, test environment preparation and opt-in migrations.
+- Leave `COMPOSER_AUTH` unset when the optional Composer secret is empty, and fail with a clear message when a provided secret is not a JSON object.
+- Add Laravel runtime smoke tests to the repository's self-test workflow.
+
 ## 1.0.0
 
 - Update default runtimes to Node 26 (current LTS), PHP 8.5 and Python 3.14; run the self-test on Python 3.14.

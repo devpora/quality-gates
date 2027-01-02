@@ -17,5 +17,18 @@ jobs:
     uses: devpora/quality-gates/.github/workflows/laravel.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
     with:
       php-version: '8.5'
+      working-directory: '.'
+      # Default: no database service and no changes to the existing test environment.
+      # Choose mysql, mariadb, postgres or sqlite to prepare a disposable test database.
+      database: none
+      # database-version: '8.4'       # Empty selects the default pinned version.
+      # database-name: laravel_test
+      # additional-databases: '{"DB_AUDIT":"audit_test"}'
+      redis: false
+      # Migrations are opt-in; leave disabled if the tests migrate the database themselves.
+      run-migrations: false
+    # Only for trusted runs that need private packages. Never use secrets: inherit.
+    # secrets:
+    #   composer-auth: ${{ secrets.COMPOSER_AUTH }}
   security:
     uses: devpora/quality-gates/.github/workflows/security.yml@REPLACE_WITH_REVIEWED_COMMIT_SHA
