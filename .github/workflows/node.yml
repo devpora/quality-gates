@@ -67,6 +67,21 @@ jobs:
             corepack prepare "yarn@$PACKAGE_MANAGER_VERSION" --activate
           fi
           yarn --version
+      - name: Authenticate GitHub Packages
+        if: inputs.github-packages
+        run: |
+          # pnpm 12 ignores credentials that come from a repository-controlled .npmrc,
+          # and environment-variable expansion there is not applied. Write the registry
+          # mapping and the token reference to the user-level npmrc instead.
+          # actions/setup-node registry-url without a scope would replace the default
+          # registry, so public packages would stop resolving. Cover the scopes this
+          # organisation publishes.
+          {
+            echo '@telepora:registry=https://npm.pkg.github.com'
+            echo '@devpora:registry=https://npm.pkg.github.com'
+            echo '@playpora:registry=https://npm.pkg.github.com'
+            echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}'
+          } >> "$HOME/.npmrc"
       - name: Install locked dependencies
         id: install
         env:

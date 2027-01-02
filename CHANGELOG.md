@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Nothing yet.
+- Write GitHub Packages registry authentication to the user-level npmrc so pnpm 12 can install private @telepora, @devpora and @playpora packages.
 
 ## 1.1.0
 
